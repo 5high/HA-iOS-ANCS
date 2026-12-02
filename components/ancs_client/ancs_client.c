@@ -11,6 +11,7 @@
 #include "ancs_app_resolver.h"
 #include "ancs_protocol.h"
 #include "ancs_reconnect_policy.h"
+#include "ancs_watchdog.h"
 #include "ble_enroll.h"
 #include "driver/gpio.h"
 #include "esp_bt.h"
@@ -204,6 +205,11 @@ typedef struct {
      * under s_shared_state_lock; pending actions are executed by the worker
      * task so bond/NVS work never runs on the Bluedroid callback thread. */
     ancs_reconnect_policy_t reconnect;
+    /* ANCS silence watchdog (see ancs_watchdog.h): fires when a ready link
+     * stops receiving Notification Source events (iOS accessory session
+     * went deaf without any disconnect). Touched under s_shared_state_lock;
+     * the forced disconnect runs on the worker task. */
+    ancs_watchdog_t watchdog;
     bool ready_this_session;
     bool session_failure_counted;
     bool auth_failed_this_session;
@@ -1171,6 +1177,12 @@ static bool duplicate_event(const ancs_notification_event_t *event, int64_t time
 static void process_notification_event(const ancs_notification_event_t *event)
 {
     const int64_t timestamp = now_ms();
+    /* Any Notification Source event (even a duplicate or a replay we drop)
+     * proves iOS is still pushing to this accessory: refresh the silence
+     * watchdog deadline. */
+    taskENTER_CRITICAL(&s_shared_state_lock);
+    ancs_watchdog_note_event(&s_client.watchdog, (uint64_t)timestamp);
+    taskEXIT_CRITICAL(&s_shared_state_lock);
     if (duplicate_event(event, timestamp)) {
         ESP_LOGI(TAG,
                  "duplicate suppressed event=%u uid=%" PRIu32,
@@ -1508,7 +1520,19 @@ static void check_connection_deadline(void)
     const int64_t now = now_ms();
     esp_bd_addr_t peer;
     uint32_t generation = 0;
+    bool watchdog_fire = false;
     taskENTER_CRITICAL(&s_shared_state_lock);
+    /* ANCS silence watchdog: a ready link that stops hearing Notification
+     * Source events is an iOS accessory session gone deaf (link healthy,
+     * zero pushes, no disconnect ever arrives). Only forcing our side of
+     * the disconnect makes iOS rebuild the accessory session. Budgeted per
+     * streak so a hardware fault cannot disconnect-loop forever. */
+    if (s_client.ready && !s_client.closing &&
+        ancs_watchdog_due(&s_client.watchdog, (uint64_t)now)) {
+        s_client.closing = true;
+        watchdog_fire = true;
+        memcpy(peer, s_client.remote_bda, sizeof(peer));
+    }
     const bool expired = s_client.connected && !s_client.ready &&
         !s_client.closing &&
         ((s_client.stage_deadline_ms != 0 && now >= s_client.stage_deadline_ms) ||
@@ -1521,7 +1545,8 @@ static void check_connection_deadline(void)
         s_client.discovery_retry_due_ms = 0;
     }
     const bool request_close = s_client.connected && s_client.closing &&
-        s_client.close_attempts < 3U && now >= s_client.close_retry_due_ms;
+        (watchdog_fire ||
+         (s_client.close_attempts < 3U && now >= s_client.close_retry_due_ms));
     if (request_close) {
         ++s_client.close_attempts;
         s_client.close_retry_due_ms = now + 3000;
@@ -1579,6 +1604,15 @@ static void check_connection_deadline(void)
     }
     if (request_close) {
         /* Keep bond and session identity until the actual DISCONNECT callback. */
+        if (watchdog_fire) {
+            ESP_LOGW(TAG,
+                     "ANCS silence watchdog: %u s without any Notification "
+                     "Source event; forcing disconnect so iOS rebuilds the "
+                     "accessory session (round %u/%u)",
+                     (unsigned int)(ANCS_WATCHDOG_SILENCE_MS / 1000),
+                     (unsigned int)s_client.watchdog.rounds,
+                     (unsigned int)ANCS_WATCHDOG_MAX_ROUNDS);
+        }
         const esp_err_t error = esp_ble_gap_disconnect(peer);
         if (error != ESP_OK) {
             taskENTER_CRITICAL(&s_shared_state_lock);
@@ -1993,6 +2027,10 @@ static void reset_connection_session(void)
     taskENTER_CRITICAL(&s_shared_state_lock);
     s_client.connected = false;
     s_client.bonded = false;
+    /* The session is over: disarm the silence watchdog but keep its round
+     * counter — a deaf accessory session spans reconnects, and the streak
+     * only clears when a session actually reaches ready again. */
+    ancs_watchdog_disarm(&s_client.watchdog);
     /* A fresh session invalidates any escalation queued for the old one:
      * if a new link already succeeded while the worker tick was pending,
      * executing a stale bond-wipe/restart would punish a healthy session. */
@@ -2389,6 +2427,9 @@ static void handle_gattc_event(esp_gattc_cb_event_t event,
         ++s_client.generation;
         s_client.session_authenticated = false;
         s_client.link_encrypted = false;
+        /* Fresh session (connect or reclaim): disarm the silence watchdog;
+         * it re-arms when this session reaches ready. */
+        ancs_watchdog_disarm(&s_client.watchdog);
         s_client.closing = false;
         s_client.close_attempts = 0;
         s_client.close_retry_due_ms = 0;
@@ -2724,6 +2765,11 @@ static void handle_gattc_event(esp_gattc_cb_event_t event,
                     }
                     ancs_reconnect_note_session_ready(&s_client.reconnect);
                 }
+                /* A fresh ready session proves the accessory link is alive:
+                 * clear any silence-watchdog streak carried over from the
+                 * previous session. */
+                ancs_watchdog_note_healthy(&s_client.watchdog);
+                ancs_watchdog_arm(&s_client.watchdog, (uint64_t)now_ms());
             }
             s_client.discovery_retry_due_ms = 0;
             s_client.last_stage_error = 0;
@@ -3229,6 +3275,7 @@ esp_err_t ancs_client_init(void)
         goto init_failed;
     }
     ancs_reconnect_init(&s_client.reconnect);
+    ancs_watchdog_init(&s_client.watchdog);
     if (xTaskCreate(worker_task,
                     "ancs_worker",
                     CONFIG_ANCS_WORKER_STACK_SIZE,
