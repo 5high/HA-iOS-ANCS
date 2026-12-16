@@ -1,0 +1,19 @@
+{
+  "version": "0.4.20",
+  "source_commit": "13d59f9f519ce777a23e26fa5b0f7fd779b9d8e8",
+  "builds": [
+    {
+      "target": "esp32s3",
+      "version": "0.4.20",
+      "source_commit": "13d59f9f519ce777a23e26fa5b0f7fd779b9d8e8",
+      "idf_version": "v6.0.2",
+      "application_file": "ios-ancs-esp32s3-v0.4.20.app.bin",
+      "application_sha256": "8a118a4a7922eeab4e8ea4a317a496aae348627fc79ec5f34cf0a03250f16ac3",
+      "firmware_elf_sha256": "b0f4c19d9ae9e05917208df838e33fb0e27333ba816c6850b7a5e5e256e6fdec",
+      "application_offset": "0x10000",
+      "hardware_validated": false,
+      "bond_persistence_validated": false,
+      "factory_overwrites_nvs": false
+    }
+  ]
+}
