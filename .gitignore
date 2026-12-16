@@ -31,3 +31,5 @@
 # Per-target release artifacts are uploaded to the GitHub Release, not committed to the Pages tree.
 /docs/firmware/*/*.app.bin
 /docs/firmware/*/*.json
+
+.cache/
