@@ -2518,9 +2518,31 @@ static void handle_gattc_event(esp_gattc_cb_event_t event,
          * a bond present Bluedroid re-runs SC+MITM key exchange, the peer
          * IRK/identity resolves the rotated address, and on success the new
          * link is encrypted AND the bond refreshed to the current address
-         * (see AUTH_CMPL handler). */
-        if (!bond_list_contains_peer(parameter->open.remote_bda)) {
+         * (see AUTH_CMPL handler).
+         *
+         * v0.4.20: when the NVS owner flag is set, skip the stale-bond
+         * eviction entirely.  forget_stale_owner_bond() calls
+         * esp_ble_remove_bond_device(), which removes the peer IRK from
+         * the controller's resolving list (BTM_SecDeleteDevice →
+         * btm_ble_resolving_list_remove_dev).  Without the IRK the
+         * controller cannot resolve the rotated RPA, so the SMP procedure
+         * falls back to a fresh SC+MITM pairing that iOS refuses with
+         * 0x66 (auth failure) because it still holds the old LTK.  The
+         * result is a permanent reconnect loop until the user re-pairs.
+         * Keeping the bond preserves the IRK in the resolving list, the
+         * controller resolves the rotated RPA to the owner's identity, and
+         * the existing LTK encrypts the link — no re-pairing needed.
+         * When there is no persisted owner (truly stale peers from
+         * previous pairings) the eviction still runs as before. */
+        bool owner_bonded = false;
+        (void)provision_store_load_owner_bonded(&owner_bonded);
+        if (!owner_bonded && !bond_list_contains_peer(parameter->open.remote_bda)) {
             forget_stale_owner_bond();
+        } else if (owner_bonded && !bond_list_contains_peer(parameter->open.remote_bda)) {
+            ESP_LOGI(TAG, "owner bonded, keeping bond for RPA resolution (peer=%02x:%02x:%02x:%02x:%02x:%02x)",
+                     parameter->open.remote_bda[0], parameter->open.remote_bda[1],
+                     parameter->open.remote_bda[2], parameter->open.remote_bda[3],
+                     parameter->open.remote_bda[4], parameter->open.remote_bda[5]);
         }
         if (esp_ble_set_encryption(
                 parameter->open.remote_bda, ESP_BLE_SEC_ENCRYPT_MITM) !=
