@@ -5,7 +5,7 @@ const boards = {
     boot: "GPIO 0",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32/WROOM-32 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32/WROOM-32 family.",
     hash: "SHA256 992F17656D09",
   },
   esp32c2: {
@@ -14,7 +14,7 @@ const boards = {
     boot: "GPIO 9",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32-C2 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C2 family.",
     hash: "SHA256 AAA3194868CB",
   },
   esp32c3: {
@@ -23,7 +23,7 @@ const boards = {
     boot: "GPIO 9",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32-C3 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C3 family.",
     hash: "SHA256 9DC0D12AB88F",
   },
   esp32c5: {
@@ -32,7 +32,7 @@ const boards = {
     boot: "GPIO 28",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32-C5 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C5 family.",
     hash: "SHA256 2F15F0C9B10A",
   },
   esp32c6: {
@@ -41,7 +41,7 @@ const boards = {
     boot: "GPIO 9",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32-C6 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C6 family.",
     hash: "SHA256 D9499F0DFAA7",
   },
   esp32c61: {
@@ -60,7 +60,7 @@ const boards = {
     boot: "GPIO 0",
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
-    description: "v0.4.19 ANCS-to-MQTT factory build for the ESP32-S3 family.",
+    description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-S3 family.",
     hash: "SHA256 86522A0B9990",
   },
 };
@@ -72,13 +72,13 @@ const INSTALLER_LANG = (typeof navigator !== "undefined" &&
   String(navigator.language || "").toLowerCase().startsWith("zh")) ? "zh" : "en";
 
 const BOARD_DESCRIPTIONS_ZH = {
-  esp32: "适用于 ESP32/WROOM-32 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
-  esp32c2: "适用于 ESP32-C2 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
-  esp32c3: "适用于 ESP32-C3 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
-  esp32c5: "适用于 ESP32-C5 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
-  esp32c6: "适用于 ESP32-C6 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
+  esp32: "适用于 ESP32/WROOM-32 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
+  esp32c2: "适用于 ESP32-C2 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
+  esp32c3: "适用于 ESP32-C3 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
+  esp32c5: "适用于 ESP32-C5 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
+  esp32c6: "适用于 ESP32-C6 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
   esp32c61: "ESP32-C61 不是 ESP32-C6 的改版，而是一颗独立的新芯片。仅在板子实际丝印为 C61 时选择。",
-  esp32s3: "适用于 ESP32-S3 系列的 v0.4.19 ANCS-to-MQTT 出厂镜像。",
+  esp32s3: "适用于 ESP32-S3 系列的 v0.4.20 ANCS-to-MQTT 出厂镜像。",
 };
 
 function t(label) {
