@@ -2930,10 +2930,22 @@ static void handle_gattc_event(esp_gattc_cb_event_t event,
          * failures (0x08 "connection failed to be established", 0x3d) and
          * SMP rejections are the asymmetric-bond signature that eventually
          * justifies deleting our side of the bond; everything else is
-         * treated as transient RF loss and must never touch the bond. */
-        if (auth_failed) {
+         * treated as transient RF loss and must never touch the bond.
+         *
+         * v0.4.21: when the NVS owner flag is set, downgrade AUTH and
+         * ENCRYPTION failures to TRANSIENT.  A persisted owner's reconnect
+         * failures are expected RPA-resolution churn (the controller may
+         * not resolve the rotated RPA on the first try), not an attack or
+         * a truly stale bond.  Without this downgrade the hard_failures
+         * counter reaches 3 after a few reconnect attempts and the bond
+         * repair path (remove_all_ble_bonds) wipes the bond — exactly the
+         * 0x66 loop the v0.4.20 OPEN_EVT fix was supposed to prevent.
+         * The bond repair path is only appropriate when there is no owner
+         * (truly stale peers from previous pairings). */
+        const bool has_persisted_owner = owner_persisted_bonded();
+        if (auth_failed && !has_persisted_owner) {
             note_session_failure(ANCS_RECONNECT_FAIL_AUTH);
-        } else if (disconnect_reason == 0x08 || disconnect_reason == 0x3D) {
+        } else if ((disconnect_reason == 0x08 || disconnect_reason == 0x3D) && !has_persisted_owner) {
             note_session_failure(ANCS_RECONNECT_FAIL_ENCRYPTION);
         } else {
             note_session_failure(ANCS_RECONNECT_FAIL_TRANSIENT);
