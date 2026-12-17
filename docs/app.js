@@ -6,7 +6,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32/WROOM-32 family.",
-    hash: "SHA256 992F17656D09",
+    hash: "SHA256 866DE8F66810",
   },
   esp32c2: {
     chip: "C2",
@@ -15,7 +15,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C2 family.",
-    hash: "SHA256 AAA3194868CB",
+    hash: "SHA256 394A0F91AADC",
   },
   esp32c3: {
     chip: "C3",
@@ -24,7 +24,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C3 family.",
-    hash: "SHA256 9DC0D12AB88F",
+    hash: "SHA256 6224C4CC8103",
   },
   esp32c5: {
     chip: "C5",
@@ -33,7 +33,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C5 family.",
-    hash: "SHA256 2F15F0C9B10A",
+    hash: "SHA256 B88B0050359E",
   },
   esp32c6: {
     chip: "C6",
@@ -42,7 +42,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-C6 family.",
-    hash: "SHA256 D9499F0DFAA7",
+    hash: "SHA256 652607816818",
   },
   esp32c61: {
     chip: "C61",
@@ -52,7 +52,7 @@ const boards = {
     status: "BUILD VERIFIED",
     description:
       "The ESP32-C61 is a separate newer chip, not a revision of the ESP32-C6. Select it only when the board is actually marked C61.",
-    hash: "SHA256 9FCD23595847",
+    hash: "SHA256 9119F34132D9",
   },
   esp32s3: {
     chip: "S3",
@@ -61,7 +61,7 @@ const boards = {
     validation: "v0.4.20 build verified",
     status: "BUILD VERIFIED",
     description: "v0.4.20 ANCS-to-MQTT factory build for the ESP32-S3 family.",
-    hash: "SHA256 86522A0B9990",
+    hash: "SHA256 381A9A05C101",
   },
 };
 
