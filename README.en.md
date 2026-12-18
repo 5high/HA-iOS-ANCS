@@ -30,7 +30,7 @@ The project bridges iOS notifications into local Home Assistant automations thro
 3. Join the board's `iOSMSG-XXXX` Wi-Fi using password `iosmsg-xxxx`.
 4. Open `http://192.168.4.1` and save Wi-Fi and MQTT settings only. The portal does not store Home Assistant or iPhone notification settings.
 5. Without leaving `http://192.168.4.1`, press **Enroll iPhone** in the setup portal to open the 120-second enrollment window. The Home Assistant **Start iPhone enrollment** button and holding BOOT for 3 seconds remain available alternatives.
-6. Read the fixed PIN `123456` shown in the setup portal, select the device in iOS Bluetooth settings, enter the code, and allow notification sharing. Verify that `Recent notification` and `App name` update in Home Assistant.
+6. Read the fixed PIN `654321` shown in the setup portal, select the device in iOS Bluetooth settings, enter the code, and allow notification sharing. Verify that `Recent notification` and `App name` update in Home Assistant.
 
 `XXXX` is the last four hexadecimal digits of the base Wi-Fi MAC address. The SSID uses uppercase hex and the password uses the same suffix in lowercase. The generic form is `iosmsg-<lowercase_suffix>`, and it is not a model number.
 
@@ -106,7 +106,7 @@ Notification JSON preserves the original `app_id` and adds a friendly `app_name`
 - If `http://192.168.4.1` does not open, confirm you are connected to the setup AP and temporarily disable VPN or mobile-data routing.
 - If MQTT does not connect, check host, port, TLS CA, username/password, broker ACLs, and duplicate Client IDs.
 - If the iPhone does not see the device, reopen the 120-second enrollment window with setup-portal **Enroll iPhone**, Home Assistant **Start iPhone enrollment**, or BOOT for 3 seconds.
-- If iOS asks for a PIN, enter the fixed PIN `123456` shown in the setup portal while enrollment is open and allow notification sharing.
+- If iOS asks for a PIN, enter the fixed PIN `654321` shown in the setup portal while enrollment is open and allow notification sharing.
 - If Home Assistant entities are missing, check the MQTT integration, Discovery, retained configs, and `<base>/state`.
 
 See [iOS Pairing Guide](docs/IOS_PAIRING.md) and [Troubleshooting](docs/TROUBLESHOOTING.md) for more detail.
@@ -118,7 +118,7 @@ See [iOS Pairing Guide](docs/IOS_PAIRING.md) and [Troubleshooting](docs/TROUBLES
 - Empty secret fields preserve already stored values, except that changing the host or port of MQTT settings that connected before never sends the stored MQTT password to the new address; enter it again. This check looks at the host and port only. With TLS off, someone who reaches the setup portal can point Wi-Fi at their own network that answers on the same broker address and receive the password, so use TLS with a CA certificate to protect it.
 - iOS notification title, body, app name, and app ID may be published to the MQTT broker and Home Assistant. Restrict broker access accordingly.
 - Deleting the iOS ANCS integration entry in Home Assistant also deletes the last notification the integration saved. Files left by entries deleted with 0.6.13 or earlier are deleted at the next start while at least one enabled iOS ANCS entry exists, or when you add or enable one; without an enabled entry, delete the `.storage/ha_ios_ancs.*.last_notification` files yourself.
-- Pairing uses the fixed PIN `123456` shown in the setup portal while enrollment is open; open enrollment only on a trusted local network and fully erase plus re-enroll before handing the device to another user.
+- Pairing uses the fixed PIN `654321` shown in the setup portal while enrollment is open; open enrollment only on a trusted local network and fully erase plus re-enroll before handing the device to another user.
 
 ## Developer Reference
 
