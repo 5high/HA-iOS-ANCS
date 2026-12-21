@@ -2181,10 +2181,32 @@ static void gap_event_handler(esp_gap_ble_cb_event_t event,
     }
 
     case ESP_GAP_BLE_AUTH_CMPL_EVT:
+        /* v0.4.22: the AUTH_CMPL event can arrive before the GATT OPEN_EVT
+         * fires, so s_client.remote_bda may not yet match the peer. Accept
+         * the authentication if the peer is the owner (has a bond or the
+         * persisted owner flag), and update remote_bda from the auth event.
+         * This fixes the "ignored authentication event from stale peer" loop
+         * that caused the encrypting stage to timeout on every reconnect. */
         if (!authentication_event_matches(
                 parameter->ble_security.auth_cmpl.bd_addr)) {
-            ESP_LOGW(TAG, "ignored authentication event from stale peer");
-            break;
+            const bool owner = owner_persisted_bonded();
+            const bool has_bond = current_bond_count() > 0;
+            taskENTER_CRITICAL(&s_shared_state_lock);
+            const bool can_accept = !s_client.closing &&
+                !s_client.session_authenticated &&
+                (owner || has_bond);
+            if (can_accept) {
+                memcpy(s_client.remote_bda,
+                       parameter->ble_security.auth_cmpl.bd_addr,
+                       sizeof(esp_bd_addr_t));
+                s_client.connected = true;
+            }
+            taskEXIT_CRITICAL(&s_shared_state_lock);
+            if (!can_accept) {
+                ESP_LOGW(TAG, "ignored authentication event from stale peer");
+                break;
+            }
+            ESP_LOGI(TAG, "accepted authentication from owner peer (remote_bda updated)");
         }
         if (parameter->ble_security.auth_cmpl.success) {
             taskENTER_CRITICAL(&s_shared_state_lock);
