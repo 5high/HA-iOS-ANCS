@@ -42,9 +42,42 @@ int main(void) {
         assert((a & ANCS_RECONNECT_ESCALATE_BOND_REPAIR) == 0U);
     }
     assert(p.session_failures == 5U && p.hard_failures == 0U);
-    /* ...but six sessions of any class still reach the stack-reset rung. */
+    /* ...but six sessions of any class still reach the stack-reset rung
+     * when no owner is persisted (default). */
     unsigned a = ancs_reconnect_note_session_failure(
         &p, ANCS_RECONNECT_FAIL_TRANSIENT, 6000U);
+    assert(a == ANCS_RECONNECT_ESCALATE_STACK_RESET);
+
+    /* v0.4.23: with a persisted owner, transient-only streaks NEVER reach
+     * the stack-reset rung — RPA-resolution churn is expected and a
+     * reboot-loop over it once cost a bond store. Owner-transient failures
+     * do not increment session_failures at all. Hard failures still
+     * escalate normally. */
+    ancs_reconnect_init(&p);
+    p.owner_persisted = true;
+    for (int i = 0; i < 30; ++i) {
+        unsigned a = ancs_reconnect_note_session_failure(
+            &p, ANCS_RECONNECT_FAIL_TRANSIENT, (uint64_t)i * 1000U);
+        assert((a & ANCS_RECONNECT_ESCALATE_STACK_RESET) == 0U);
+        assert((a & ANCS_RECONNECT_ESCALATE_BOND_REPAIR) == 0U);
+    }
+    assert(p.session_failures == 0U && p.hard_failures == 0U);
+    /* ...but a hard failure with an owner still escalates the reset rung. */
+    a = ancs_reconnect_note_session_failure(&p, ANCS_RECONNECT_FAIL_AUTH, 31000U);
+    assert((a & ANCS_RECONNECT_ESCALATE_STACK_RESET) == 0U); /* hard=1 < 6 */
+    for (int i = 0; i < 5; ++i) {
+        a = ancs_reconnect_note_session_failure(
+            &p, ANCS_RECONNECT_FAIL_AUTH, (uint64_t)(32000 + i) * 1000U);
+    }
+    assert(a == ANCS_RECONNECT_ESCALATE_STACK_RESET);
+    /* And once the owner flag is cleared, transient streaks count again. */
+    ancs_reconnect_note_session_ready(&p);
+    p.owner_persisted = false;
+    for (int i = 0; i < 5; ++i) {
+        ancs_reconnect_note_session_failure(
+            &p, ANCS_RECONNECT_FAIL_TRANSIENT, (uint64_t)i);
+    }
+    a = ancs_reconnect_note_session_failure(&p, ANCS_RECONNECT_FAIL_TRANSIENT, 6000U);
     assert(a == ANCS_RECONNECT_ESCALATE_STACK_RESET);
 
     /* Auth/encryption streak fires bond repair exactly once per streak. */

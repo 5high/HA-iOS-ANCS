@@ -12,6 +12,7 @@ void ancs_reconnect_init(ancs_reconnect_policy_t *policy)
     policy->hard_failures = 0U;
     policy->bond_repair_offered = false;
     policy->stack_reset_offered = false;
+    policy->owner_persisted = false;
     policy->last_failure_ms = 0U;
     policy->escalations = 0U;
 }
@@ -53,7 +54,15 @@ unsigned ancs_reconnect_note_session_failure(ancs_reconnect_policy_t *policy,
     if (policy == NULL) {
         return 0U;
     }
-    if (policy->session_failures < UINT8_MAX) {
+    /* v0.4.23: with a persisted owner, TRANSIENT failures are expected
+     * RPA-resolution churn (the controller may not resolve the rotated RPA
+     * on the first try). They must not feed the stack-reset threshold at
+     * all: six such failures used to trigger esp_restart(), which — after a
+     * transient NVS read glitch on reboot — surfaced as a lost bond store.
+     * Hard failures (auth/encryption) still count normally. */
+    const bool owner_transient = (failure == ANCS_RECONNECT_FAIL_TRANSIENT) &&
+                                 policy->owner_persisted;
+    if (!owner_transient && policy->session_failures < UINT8_MAX) {
         policy->session_failures++;
     }
     if (failure != ANCS_RECONNECT_FAIL_TRANSIENT &&
@@ -74,7 +83,11 @@ unsigned ancs_reconnect_note_session_failure(ancs_reconnect_policy_t *policy,
     }
     /* Stack reset last: covers wedged controller patterns (no disconnect
      * event ever arrives, advertising silently dead under a stuck BTC).
-     * One-shot per streak so a hardware fault cannot reboot-loop forever. */
+     * One-shot per streak so a hardware fault cannot reboot-loop forever.
+     *
+     * v0.4.23: owner-transient failures no longer increment session_failures
+     * at all (see above), so this threshold now only accumulates from real
+     * signal: hard failures, or transient streaks with no persisted owner. */
     if (!policy->stack_reset_offered &&
         policy->session_failures >= ANCS_RECONNECT_STACK_RESET_AFTER_ANY) {
         policy->stack_reset_offered = true;

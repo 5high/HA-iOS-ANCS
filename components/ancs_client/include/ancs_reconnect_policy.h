@@ -47,6 +47,7 @@ typedef struct {
     uint8_t hard_failures;      /* subset of the above with auth/encryption cause */
     bool bond_repair_offered;   /* once per streak; cleared by a ready session */
     bool stack_reset_offered;   /* once per streak; cleared by a ready session */
+    bool owner_persisted;       /* v0.4.23: NVS owner flag — transient-only streaks never reset */
     uint64_t last_failure_ms;
     uint32_t escalations;       /* monotonic counter for diagnostics */
 } ancs_reconnect_policy_t;

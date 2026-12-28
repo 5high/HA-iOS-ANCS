@@ -1340,7 +1340,11 @@ static void note_session_failure(ancs_reconnect_failure_t failure)
     unsigned actions = 0U;
     unsigned streak = 0U;
     unsigned hard_streak = 0U;
+    /* v0.4.23: NVS read outside the critical section (nvs_open_from_partition
+     * takes a pthread lock; inside taskENTER_CRITICAL it aborts). */
+    const bool owner = owner_persisted_bonded();
     taskENTER_CRITICAL(&s_shared_state_lock);
+    s_client.reconnect.owner_persisted = owner;
     if (!s_client.session_failure_counted && !s_client.ready_this_session) {
         s_client.session_failure_counted = true;
         actions = ancs_reconnect_note_session_failure(
@@ -1353,9 +1357,10 @@ static void note_session_failure(ancs_reconnect_failure_t failure)
     taskEXIT_CRITICAL(&s_shared_state_lock);
     if (counted) {
         ESP_LOGW(TAG,
-                 "session failure class=%u streak=%u hard_streak=%u "
+                 "session failure class=%u streak=%u hard_streak=%u owner=%u "
                  "escalations=0x%x",
-                 (unsigned int)failure, streak, hard_streak, actions);
+                 (unsigned int)failure, streak, hard_streak,
+                 (unsigned int)owner, actions);
     }
 }
 
