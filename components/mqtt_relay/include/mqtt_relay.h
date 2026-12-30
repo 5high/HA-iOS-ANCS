@@ -116,6 +116,10 @@ typedef struct {
 typedef struct {
     bool connected;
     bool connecting;
+    /* v0.4.24: uptime-ms the current connect attempt started (0 when idle).
+     * Lets the reconciliation watchdog force-recover a stalled attempt
+     * instead of trusting a `connecting` flag that never clears. */
+    uint64_t connecting_started_ms;
     int error_type;
     esp_err_t last_esp_error;
     int last_tls_error;

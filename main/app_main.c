@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <stdio.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -658,8 +659,26 @@ static esp_err_t start_or_reconnect_mqtt(void)
 
     mqtt_relay_connection_status_t mqtt = {0};
     mqtt_relay_get_connection_status(&mqtt);
-    if (mqtt.connected || mqtt.connecting) {
+    if (mqtt.connected) {
         return ESP_OK;
+    }
+    /* v0.4.24 stall recovery: a `connecting` flag that never clears (esp-mqtt
+     * stuck mid-handshake, BLE coex starvation) used to make every later
+     * attempt a silent no-op. Past the stall budget, force-stop the hung
+     * client and restart it so this retry can actually proceed. */
+#define MQTT_CONNECT_STALL_MS 30000U
+    if (mqtt.connecting) {
+        const uint64_t now_ms = app_now_ms();
+        if (mqtt.connecting_started_ms == 0U ||
+            now_ms < mqtt.connecting_started_ms ||
+            now_ms - mqtt.connecting_started_ms < MQTT_CONNECT_STALL_MS) {
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG,
+                 "MQTT connect attempt stalled %" PRIu64 "ms; forcing client restart",
+                 now_ms - mqtt.connecting_started_ms);
+        (void)mqtt_relay_stop();
+        reset_mqtt_retry_backoff();
     }
 
     esp_err_t error = ESP_OK;
@@ -842,6 +861,16 @@ static void handle_provisioning_event(provisioning_event_t event,
     case PROVISION_EVENT_WIFI_CONNECTED:
         mqtt_relay_set_wifi_connected(true);
         (void)start_or_reconnect_mqtt();
+        /* v0.4.24 watchdog: the 60s status timer must also run while MQTT is
+         * still connecting. esp-mqtt can stall inside a TLS handshake when
+         * BLE coexistence starves the Wi-Fi radio (office D17c: transport
+         * reached "Certificate validated" then hung forever). Without this
+         * timer the reconciler never re-armed a retry and notifications
+         * stayed dark until the next reboot. The reconciler only re-schedules
+         * when the client is neither connected nor connecting. */
+        if (s_wifi_status_timer != NULL) {
+            (void)xTimerReset(s_wifi_status_timer, 0);
+        }
         break;
 
     case PROVISION_EVENT_WIFI_DISCONNECTED:
@@ -1045,15 +1074,26 @@ static void reconcile_network_state(void)
         if (connection.connected != app.state.mqtt_connected) {
             handle_mqtt_event(connection.connected ? MQTT_RELAY_EVENT_CONNECTED
                                                    : MQTT_RELAY_EVENT_FAILED);
-        } else if (!connection.connected && !connection.connecting) {
+        } else if (!connection.connected) {
+            /* v0.4.24: a stalled attempt keeps `connecting=true` forever when
+             * esp-mqtts hangs mid-TLS-handshake under BLE coex starvation.
+             * Treat a stale attempt as idle so the retry re-arms and
+             * start_or_reconnect_mqtt can force-restart the client. */
             app_state_lock();
             const uint64_t due_ms = s_app.mqtt_retry_due_ms;
             app_state_unlock();
-            if (due_ms != 0 && app_now_ms() >= due_ms) {
-                cancel_mqtt_retry();
-                (void)start_or_reconnect_mqtt();
-            } else if (due_ms == 0) {
-                schedule_mqtt_retry();
+            const uint64_t now_ms = app_now_ms();
+            const bool stalled =
+                connection.connecting &&
+                (connection.connecting_started_ms == 0U ||
+                 now_ms >= connection.connecting_started_ms + 30000U);
+            if (!connection.connecting || stalled) {
+                if (due_ms != 0 && now_ms >= due_ms) {
+                    cancel_mqtt_retry();
+                    (void)start_or_reconnect_mqtt();
+                } else if (due_ms == 0) {
+                    schedule_mqtt_retry();
+                }
             }
         }
     }

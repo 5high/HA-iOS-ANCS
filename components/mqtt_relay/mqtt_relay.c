@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "esp_event.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -23,6 +24,8 @@
 
 #define MQTT_RELAY_WORKER_STACK 8192
 #define MQTT_RELAY_STATE_PAYLOAD_MAX 3072
+
+static const char *TAG = "mqtt_relay";
 #define MQTT_RELAY_WORKER_PRIORITY 5
 #define MQTT_RELAY_DISCOVERY_PAYLOAD_MAX 1536
 #define MQTT_RELAY_MQTT_BUFFER_SIZE 2048
@@ -63,6 +66,11 @@ typedef struct {
     bool wifi_connected;
     bool mqtt_connected;
     bool mqtt_connecting;
+    /* v0.4.24: when an attempt began (esp_timer ms). A stale `connecting`
+     * used to wedge reconciliation forever: esp-mqtt can stall inside a TLS
+     * handshake under BLE coex starvation without ever emitting ERROR, so
+     * start_or_reconnect_mqtt saw connecting=true and never retried. */
+    uint64_t connecting_started_ms;
     int mqtt_error_type;
     esp_err_t mqtt_last_esp_error;
     int mqtt_last_tls_error;
@@ -2172,6 +2180,7 @@ static void mqtt_relay_handle_disconnect_locked(void)
 {
     s_ctx.mqtt_connected = false;
     s_ctx.mqtt_connecting = false;
+    s_ctx.connecting_started_ms = 0U;
     s_ctx.retained_refresh_pending = false;
     mqtt_relay_clear_retained_wait_locked();
     mqtt_relay_free_queue_locked();
@@ -2245,9 +2254,12 @@ static void mqtt_relay_event_handler(void *handler_args,
         return;
     }
 
+    ESP_LOGI(TAG, "esp-mqtt event: %d", event_id);
+
     if (event_id == MQTT_EVENT_BEFORE_CONNECT) {
         mqtt_relay_lock();
         s_ctx.mqtt_connecting = true;
+        s_ctx.connecting_started_ms = (uint64_t)(esp_timer_get_time() / 1000);
         mqtt_relay_unlock();
         return;
     }
@@ -2258,6 +2270,7 @@ static void mqtt_relay_event_handler(void *handler_args,
         mqtt_relay_lock();
         s_ctx.mqtt_connected = true;
         s_ctx.mqtt_connecting = false;
+        s_ctx.connecting_started_ms = 0U;
         mqtt_relay_clear_error_locked();
         s_ctx.retained_refresh_pending = true;
         (void)strlcpy(enroll_command_topic,
@@ -2560,6 +2573,7 @@ static esp_err_t mqtt_relay_start_unlocked(void)
     mqtt_relay_lock();
     s_ctx.publish_allowed = true;
     s_ctx.mqtt_connecting = true;
+    s_ctx.connecting_started_ms = (uint64_t)(esp_timer_get_time() / 1000);
     mqtt_relay_unlock();
     err = esp_mqtt_client_start(s_ctx.client);
     if (err != ESP_OK) {
@@ -2594,8 +2608,39 @@ esp_err_t mqtt_relay_reconnect(void)
     mqtt_relay_lock();
     s_ctx.publish_allowed = true;
     s_ctx.mqtt_connecting = true;
+    s_ctx.connecting_started_ms = (uint64_t)(esp_timer_get_time() / 1000);
     mqtt_relay_unlock();
     err = esp_mqtt_client_reconnect(s_ctx.client);
+    if (err != ESP_OK) {
+        /* v0.4.24: esp_mqtt_client_reconnect only wakes a client parked in
+         * WAIT_RECONNECT. When the esp-mqtt task is stuck inside a stalled
+         * transport/TLS handshake (BLE coex starving the radio), it never
+         * reaches WAIT_RECONNECT and the reconnect request is a no-op — the
+         * deadlock that kept office D17c dark for hours. Force the task out
+         * of the hung handshake: client_stop() clears run/CONNECTED and
+         * aborts the transport, client_start() restarts it. This runs on the
+         * app event task (not the MQTT task), which is the supported context
+         * for stop; a stop failure leaves the old client usable, so keep it. */
+        mqtt_relay_lock();
+        s_ctx.accepting_observers = false;
+        s_ctx.mqtt_connecting = false;
+        s_ctx.mqtt_connected = false;
+        mqtt_relay_unlock();
+        const esp_err_t stop_err = esp_mqtt_client_stop(s_ctx.client);
+        if (stop_err == ESP_OK) {
+            mqtt_relay_lock();
+            s_ctx.accepting_observers = true;
+            s_ctx.mqtt_connecting = true;
+            s_ctx.connecting_started_ms = (uint64_t)(esp_timer_get_time() / 1000);
+            mqtt_relay_unlock();
+            err = esp_mqtt_client_start(s_ctx.client);
+        } else {
+            mqtt_relay_lock();
+            s_ctx.accepting_observers = true;
+            mqtt_relay_unlock();
+            err = stop_err;
+        }
+    }
     if (err != ESP_OK) {
         mqtt_relay_lock();
         s_ctx.mqtt_connecting = false;
@@ -3139,6 +3184,7 @@ void mqtt_relay_get_connection_status(mqtt_relay_connection_status_t *out)
     *out = (mqtt_relay_connection_status_t) {
         .connected = s_ctx.mqtt_connected,
         .connecting = s_ctx.mqtt_connecting,
+        .connecting_started_ms = s_ctx.connecting_started_ms,
         .error_type = s_ctx.mqtt_error_type,
         .last_esp_error = s_ctx.mqtt_last_esp_error,
         .last_tls_error = s_ctx.mqtt_last_tls_error,
