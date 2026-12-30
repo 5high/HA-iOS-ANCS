@@ -153,4 +153,4 @@ python -m pytest tests -q
 
 Per-version changes, validation scope and the bundled firmware version are listed in [CHANGELOG.md](CHANGELOG.md) (Korean) and on [GitHub Releases](https://github.com/5high/HA-iOS-ANCS/releases).
 
-All v0.4.23 images shown in the installer.
+All v0.4.24 images shown in the installer.
